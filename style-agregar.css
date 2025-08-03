@@ -1,0 +1,84 @@
+body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background-color: #f0f2f5;
+      display: flex;
+      justify-content: center; /* Centra horizontalmente */
+      padding: 40px 0;
+    }
+    .container {
+      width: 90%;
+      max-width: 600px;
+      background: white;
+      padding: 25px 30px;
+      border-radius: 8px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+      text-align: center;
+    }
+
+    h2 {
+      margin-bottom: 20px;
+      color: #333;
+    }
+
+    form input {
+      width: calc(100% - 24px);
+      padding: 10px;
+      margin-bottom: 15px;
+      font-size: 16px;
+      border: 1.5px solid #3498db;
+      border-radius: 4px;
+      transition: border-color 0.3s ease;
+      box-sizing: border-box;
+    }
+
+    form input:focus {
+      outline: none;
+      border-color: #2980b9;
+      box-shadow: 0 0 8px rgba(41, 128, 185, 0.5);
+    }
+
+    form input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    form input[type=number]::-webkit-inner-spin-button, 
+    form input[type=number]::-webkit-outer-spin-button { 
+      -webkit-appearance: none;
+      margin: 0; 
+    }
+
+    button {
+      padding: 12px 25px;
+      background-color: #3498db;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background-color 0.3s ease;
+      width: 100%;
+    }
+
+    button:hover {
+      background-color: #2980b9;
+    }
+    input#archivoExcel{
+    padding: 3% 0% 3%;  
+    }
+        table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 10px;
+    }
+    table, th, td {
+      border: 1px solid #ddd;
+    }
+    th, td {
+      padding: 8px;
+      text-align: left;
+    }
+    td[contenteditable="true"] {
+      background-color: #f9f9f9;
+      cursor: text;
+    }

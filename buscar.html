@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Buscar Productos</title>
+  <link rel="stylesheet" href="style-buscar.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+
+<h2>Buscar productos</h2>
+<input id="busqueda" type="text" placeholder="Escribe código o nombre" />
+<button onclick="buscar()">Buscar</button>
+<button onclick="descargarPDF()">Descargar PDF</button>
+<button onclick="eliminarHistorial()">Eliminar historial</button>
+<button onclick="window.location.href='http://127.0.0.1:5500/public/agregar.html'">Añadir producto</button>
+
+<h3>Resultados de búsqueda</h3>
+<table id="tabla-resultados" aria-label="Resultados de búsqueda">
+  <thead>
+    <tr>
+      <th>Código</th>
+      <th>Nombre</th>
+      <th>Cantidad</th>
+      <th>Acciones</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<h3>Pedido de cliente</h3>
+<table id="tabla-fijados" aria-label="Pedido de cliente">
+  <thead>
+    <tr>
+      <th></th>
+      <th>Código</th>
+      <th>Nombre</th>
+      <th>Cantidad</th>
+      <th>Acciones</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<script>
+const STORAGE_KEY = "productos_fijados";
+
+function cargarFijados() {
+  const data = localStorage.getItem(STORAGE_KEY);
+  return data ? JSON.parse(data) : [];
+}
+
+function guardarFijados(lista) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(lista));
+}
+
+function mostrarFijados() {
+  const fijados = cargarFijados();
+  const tbody = document.querySelector("#tabla-fijados tbody");
+  tbody.innerHTML = "";
+  fijados.forEach(p => {
+    const tr = document.createElement("tr");
+    tr.setAttribute("draggable", "true");
+    tr.dataset.id = p.id;
+    tr.innerHTML = `
+      <td class="drag-handle">☰</td>
+      <td contenteditable="true" onblur="editarFijado(${p.id}, 'codigo', this.innerText)">${p.codigo}</td>
+      <td contenteditable="true" onblur="editarFijado(${p.id}, 'nombre', this.innerText)">${p.nombre || p.descripcion}</td>
+      <td><input type="number" min="0" value="${p.cantidad}" onchange="actualizarCantidadFijado(${p.id}, this.value)" /></td>
+      <td><button class="btn-eliminar" onclick="eliminarFijado(${p.id})">Eliminar</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+  habilitarDragAndDrop();
+}
+
+async function buscar() {
+  const query = document.getElementById("busqueda").value.trim();
+  if (!query) {
+    document.querySelector("#tabla-resultados tbody").innerHTML = "";
+    return;
+  }
+  try {
+    const res = await fetch(`http://localhost:3000/buscar?q=${encodeURIComponent(query)}`);
+    if (!res.ok) throw new Error();
+    const productos = await res.json();
+    const fijados = cargarFijados();
+    const tbody = document.querySelector("#tabla-resultados tbody");
+    tbody.innerHTML = "";
+    if (productos.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;">No se encontraron productos</td></tr>`;
+      return;
+    }
+    productos.sort((a,b) => b.cantidad - a.cantidad);
+    productos.forEach(p => {
+      const tr = document.createElement("tr");
+      const estaFijado = fijados.some(f => f.id === p.id);
+      const productoJSON = JSON.stringify(p).replace(/'/g, "\\'").replace(/"/g, "&quot;");
+      tr.innerHTML = `
+        <td contenteditable="true" onblur="editarCampo(${p.id}, 'codigo', this.innerText)">${p.codigo}</td>
+        <td contenteditable="true" onblur="editarCampo(${p.id}, 'nombre', this.innerText)">${p.nombre || p.descripcion}</td>
+        <td><input type="number" min="0" value="${p.cantidad}" onchange="actualizarCantidad(${p.id}, this.value)" /></td>
+        <td>
+          ${estaFijado ? `<span style="color: green; font-weight: bold;">Fijado ✔</span>` : `<button class="btn-fijar" onclick='fijarProducto(${productoJSON})'>Fijar</button>`}
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  } catch {
+    alert("Error al buscar productos");
+  }
+}
+
+function fijarProducto(producto) {
+  const fijados = cargarFijados();
+  if (fijados.some(p => p.id === producto.id)) return;
+  fijados.push(producto);
+  guardarFijados(fijados);
+  mostrarFijados();
+  buscar();
+}
+
+function eliminarFijado(id) {
+  let fijados = cargarFijados();
+  fijados = fijados.filter(p => p.id !== id);
+  guardarFijados(fijados);
+  mostrarFijados();
+  buscar();
+}
+
+function actualizarCantidadFijado(id, cantidad) {
+  cantidad = Number(cantidad);
+  if (cantidad < 0) {
+    mostrarFijados();
+    return;
+  }
+  let fijados = cargarFijados();
+  const idx = fijados.findIndex(p => p.id === id);
+  if (idx !== -1) {
+    fijados[idx].cantidad = cantidad;
+    guardarFijados(fijados);
+  }
+}
+
+async function actualizarCantidad(id, cantidad) {
+  cantidad = Number(cantidad);
+  if (cantidad < 0) {
+    buscar();
+    return;
+  }
+  try {
+    await fetch("http://localhost:3000/actualizar-cantidad", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({id, cantidad})
+    });
+    let fijados = cargarFijados();
+    const idx = fijados.findIndex(p => p.id === id);
+    if (idx !== -1) {
+      fijados[idx].cantidad = cantidad;
+      guardarFijados(fijados);
+      mostrarFijados();
+    }
+  } catch {}
+}
+
+function editarFijado(id, campo, valor) {
+  valor = valor.trim();
+  if (!valor) {
+    mostrarFijados();
+    return;
+  }
+  let fijados = cargarFijados();
+  const idx = fijados.findIndex(p => p.id === id);
+  if (idx !== -1) {
+    fijados[idx][campo] = valor;
+    guardarFijados(fijados);
+  }
+}
+
+async function editarCampo(id, campo, valor) {
+  valor = valor.trim();
+  if (!valor) return;
+  try {
+    const res = await fetch("http://localhost:3000/editar", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({id, campo, valor})
+    });
+    if (!res.ok) {
+      console.error('Error al actualizar campo:', await res.text());
+      return;
+    }
+    let fijados = cargarFijados();
+    const idx = fijados.findIndex(p => p.id === id);
+    if (idx !== -1) {
+      fijados[idx][campo] = valor;
+      guardarFijados(fijados);
+      mostrarFijados();
+    }
+    buscar();
+  } catch (error) {
+    console.error("Error en fetch editarCampo:", error);
+  }
+}
+
+function descargarPDF() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const fijados = cargarFijados();
+  doc.setFontSize(18);
+  doc.text("Pedido de cliente", 14, 22);
+  const headers = [["Código", "Nombre", "Cantidad"]];
+  const data = fijados.map(p => [p.codigo, p.nombre || p.descripcion, p.cantidad.toString()]);
+  doc.autoTable({startY: 30, head: headers, body: data});
+  doc.save("pedido_cliente.pdf");
+}
+
+function eliminarHistorial() {
+  if (confirm("¿Seguro que quieres eliminar todo el pedido de cliente?")) {
+    localStorage.removeItem(STORAGE_KEY);
+    mostrarFijados();
+    buscar();
+  }
+}
+
+function habilitarDragAndDrop() {
+  const tbody = document.querySelector("#tabla-fijados tbody");
+  let dragged = null;
+  tbody.querySelectorAll("tr").forEach(row => {
+    row.addEventListener("dragstart", e => {
+      dragged = row;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", row.dataset.id);
+      row.style.opacity = "0.5";
+    });
+    row.addEventListener("dragend", () => {
+      dragged = null;
+      tbody.querySelectorAll("tr").forEach(r => r.style.opacity = "1");
+    });
+    row.addEventListener("dragover", e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+    });
+    row.addEventListener("drop", e => {
+      e.preventDefault();
+      if (dragged === row) return;
+      const rows = Array.from(tbody.querySelectorAll("tr"));
+      const from = rows.indexOf(dragged);
+      const to = rows.indexOf(row);
+      if (from < to) {
+        tbody.insertBefore(dragged, row.nextSibling);
+      } else {
+        tbody.insertBefore(dragged, row);
+      }
+      const nuevoOrden = Array.from(tbody.querySelectorAll("tr")).map(r => {
+        const id = Number(r.dataset.id);
+        return cargarFijados().find(p => p.id === id);
+      }).filter(Boolean);
+      guardarFijados(nuevoOrden);
+    });
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const inputBusqueda = document.getElementById("busqueda");
+  inputBusqueda.addEventListener("keydown", function(e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      buscar();
+    }
+  });
+
+  mostrarFijados();
+});
+</script>
+
+</body>
+</html>
